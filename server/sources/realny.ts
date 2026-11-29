@@ -14,7 +14,7 @@ import type { ListingData } from '../../src/domain.ts';
 import type { FetchTransport } from '../../src/fetch-type.ts';
 import { normalizeListing } from '../../src/listings.ts';
 import { nycBorough } from './firstmover.ts';
-import { fetchPublicHtml, publicListingUrl } from './public-rentals.ts';
+import { CRAWLER_USER_AGENT, fetchPublicHtml, publicListingUrl } from './public-rentals.ts';
 
 type Borough = NonNullable<ReturnType<typeof nycBorough>>;
 
@@ -144,12 +144,24 @@ export type RealtyMxSite = {
 };
 
 /** Every rental of a RealtyMX search, read a page at a time, with ZIP codes from the Census geocoder. */
-export async function loadRealtyMx(site: RealtyMxSite, fetcher: FetchTransport, now: Date, pauseMs = 1000) {
+export async function loadRealtyMx(site: RealtyMxSite, fetcher: FetchTransport, now: Date, pauseMs = 1000, retryPauseMs = 10_000) {
   const checkedAt = now.toISOString();
   const { name } = site.source;
   const pageUrl = (start: number) =>
     `${site.origin}/index.cfm?page=properties&status=${site.status}&isCompany=1&isMLS=1&maxRows=${site.rowsPerPage}&startAt=${start}`;
-  const firstHtml = await fetchPublicHtml(fetcher, pageUrl(1), name, 30_000);
+  // Each page is asked for with the crawler's own name, and asked for once more after a pause when the server
+  // is busy (a 5xx) or slow: one such answer used to end the whole run.
+  const read = async (url: string) => {
+    try {
+      return await fetchPublicHtml(fetcher, url, name, 30_000, CRAWLER_USER_AGENT);
+    } catch (error) {
+      const { httpStatus, name: kind, message } = (error ?? {}) as { httpStatus?: number; name?: string; message?: string };
+      if (!((httpStatus ?? 0) >= 500 || / returned HTTP 5\d\d\.$/.test(message ?? '') || kind === 'TimeoutError')) throw error;
+      await new Promise((resolve) => setTimeout(resolve, retryPauseMs));
+      return fetchPublicHtml(fetcher, url, name, 30_000, CRAWLER_USER_AGENT);
+    }
+  };
+  const firstHtml = await read(pageUrl(1));
   const areas = parseRealtyMxAreas(firstHtml);
   if (!areas.size) throw new Error(name + ' did not list its neighborhoods.');
   const parsePage = site.parsePage ?? parseRealtyMxPage;
@@ -160,7 +172,7 @@ export async function loadRealtyMx(site: RealtyMxSite, fetcher: FetchTransport, 
   // One page at a time with a pause, as a person would browse the search.
   for (let page = 2; page <= pages; page++) {
     await new Promise((resolve) => setTimeout(resolve, pauseMs));
-    const next = parsePage(await fetchPublicHtml(fetcher, pageUrl((page - 1) * site.rowsPerPage + 1), name, 30_000), site.listingUrl, name);
+    const next = parsePage(await read(pageUrl((page - 1) * site.rowsPerPage + 1)), site.listingUrl, name);
     cards.push(...next.cards);
   }
   const homes = [...new Map(cards.map((card) => [card.id, card])).values()].flatMap((card) => {

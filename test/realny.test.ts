@@ -226,6 +226,46 @@ test('REAL New York is read page by page, and kept where the Census finds it in 
   await expect(loadRealtyMx(site, async () => html(page(1).replace(FILTER, '')), new Date(at))).rejects.toThrow(
     /did not list its neighborhoods/,
   );
+  // Pages are asked for by name, and a busy or slow page is asked for once more; a refusal is not.
+  const agents: (string | null)[] = [];
+  for (const busy of [
+    () => new Response('', { status: 503 }),
+    () => {
+      throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+    },
+  ]) {
+    agents.length = 0;
+    const retried = await loadRealtyMx(
+      site,
+      async (url, init) => {
+        if (url.includes('census')) return census(match('221784', '145 HENRY ST, BROOKLYN, NY, 11201'));
+        agents.push(new Headers(init?.headers).get('User-Agent'));
+        return agents.length === 1 ? busy() : html(page(1));
+      },
+      new Date(at),
+      0,
+      0,
+    );
+    expect(retried.pages).toBe(1);
+    expect(agents).toHaveLength(2);
+    expect(agents[0]).toContain('apartment-search');
+  }
+  const thrown = Object.assign(new Error('HTTP 502'), { httpStatus: 502 });
+  let calls = 0;
+  await loadRealtyMx(
+    site,
+    async (url) => {
+      if (url.includes('census')) return census(match('221784', '145 HENRY ST, BROOKLYN, NY, 11201'));
+      if (calls++ === 0) throw thrown;
+      return html(page(1));
+    },
+    new Date(at),
+    0,
+    0,
+  );
+  expect(calls).toBe(2);
+  await expect(loadRealtyMx(site, async () => new Response('', { status: 403 }), new Date(at), 0, 0)).rejects.toThrow(/HTTP 403/);
+  await expect(loadRealtyMx(site, async () => new Response('', { status: 503 }), new Date(at), 0, 0)).rejects.toThrow(/HTTP 503/);
 });
 
 test('REAL New York reads 500 cards a page from its rentals search', async () => {
