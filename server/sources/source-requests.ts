@@ -1,7 +1,8 @@
 import type { SourceFetch } from '../contracts.ts';
 import { STREETEASY_API_URL, STREETEASY_PUBLIC_SEARCH_URL } from './streeteasy.ts';
 
-const TRANSIENT = new Set([502, 503, 504]);
+// Busy or briefly unreachable: 502–504, and Cloudflare's 520–524 when the site's own server did not answer.
+const TRANSIENT = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 const MINUTE = 60_000;
 const ERROR_PREFIX_LIMIT = 16 * 1024;
 const CLOUDFLARE_CHALLENGE = 'Cloudflare verification challenge';

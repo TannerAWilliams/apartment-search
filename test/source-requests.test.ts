@@ -39,6 +39,14 @@ test('ordinary transient GET errors still retry once', async () => {
   );
   expect((await request('https://example.test', { method: 'get' })).status).toBe(200);
   expect(calls).toBe(2);
+  // Cloudflare's 522: the site's own server did not answer; asked once more too.
+  calls = 0;
+  const origin = requestForRefresh(
+    async () => (++calls === 1 ? new Response(null, { status: 522 }) : Response.json({ ok: true })),
+    new AbortController().signal,
+  );
+  expect((await origin('https://example.test')).status).toBe(200);
+  expect(calls).toBe(2);
 });
 
 test('non-idempotent POST is never retried after a transient error', async () => {
