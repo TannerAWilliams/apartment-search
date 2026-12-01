@@ -150,7 +150,7 @@ test('Zumper waits and asks again when it is told to slow down, and gives up aft
   expect(result.listings).toHaveLength(1);
   expect(waits).toHaveLength(2);
   expect(waits[0]).toBeGreaterThan(80_000);
-  expect(waits[1]).toBe(60_000);
+  expect(waits[1]).toBe(120_000);
 
   const refused = await loadZumper(
     async () => new Response('', { status: 429 }),

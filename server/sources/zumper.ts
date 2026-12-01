@@ -30,15 +30,19 @@ export const ZUMPER_COVERAGE =
   'Every individually priced apartment on Zumper’s search pages in the five NYC boroughs, Jersey City, Hoboken, Newark, Hempstead, Huntington, Yonkers, White Plains, New Rochelle, Stamford, Norwalk and Greenwich';
 /** Manhattan had 124 search pages in November 2026; this bounds a market's crawl. */
 const MAX_MARKET_PAGES = 400;
-const PAGE_INTERVAL_MS = 1000;
 /**
- * When Zumper answers "too many requests" (429), the crawl waits and asks again rather than giving up: a single
- * 429 used to throw away every page already read. It waits as long as Zumper says (Retry-After), or 30 s, 60 s,
- * 120 s, and goes slower for the rest of the crawl. A fourth 429 in a row ends the run, as before.
+ * One page every two seconds: about 240 pages, so some eight minutes of the sync's 25. At one a second Zumper
+ * sometimes answered "too many requests" (429) partway through (Nov 30).
+ */
+const PAGE_INTERVAL_MS = 2000;
+/**
+ * When Zumper answers 429 anyway, the crawl waits and asks again rather than giving up: a single 429 used to
+ * throw away every page already read. It waits as long as Zumper says (Retry-After), or 1, 2 then 4 minutes,
+ * and reads at half speed for the rest of the crawl. A fourth 429 in a row ends the run.
  */
 const RATE_LIMIT_RETRIES = 3;
-const RATE_LIMIT_WAIT_MS = 30_000;
-const RATE_LIMIT_MAX_WAIT_MS = 120_000;
+const RATE_LIMIT_WAIT_MS = 60_000;
+const RATE_LIMIT_MAX_WAIT_MS = 240_000;
 export const zumperPacing = { intervalMs: PAGE_INTERVAL_MS };
 const marketUrl = (market: { city: string; state: string }, page: number) =>
   ORIGIN +
@@ -154,7 +158,7 @@ export async function loadZumper(
         if (httpStatus !== 429 || attempt >= RATE_LIMIT_RETRIES) throw error;
         const asked = typeof retryAfter === 'number' && retryAfter > 0 ? retryAfter - Date.now() : 0;
         await wait(Math.min(RATE_LIMIT_MAX_WAIT_MS, Math.max(asked, RATE_LIMIT_WAIT_MS * 2 ** attempt)));
-        interval = Math.min(interval * 2, 4 * PAGE_INTERVAL_MS);
+        interval = 2 * PAGE_INTERVAL_MS;
       }
     }
   }
