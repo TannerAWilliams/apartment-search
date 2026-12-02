@@ -1,0 +1,41 @@
+# Reads the sites that refuse Cloudflare's servers but answer GitHub's (Zillow, HotPads, Apartment List, Bozzuto,
+# Related Rentals), only on nights their 1 AM resync failed, and uploads what each listed. See scripts/runner-sync.ts:
+# it names the crawler on every request, follows robots.txt, and leaves alone a site that refuses it here too.
+#
+# Needs one repository secret, APP_ACCESS_TOKEN: the Worker's app access token. Without it the job does nothing.
+name: Runner sync
+
+on:
+  schedule:
+    # 7:41 UTC, after the 1 AM Eastern resync has finished.
+    - cron: '41 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      APP_ACCESS_TOKEN: ${{ secrets.APP_ACCESS_TOKEN }}
+      APARTMENT_SEARCH_ORIGIN: https://apartments.5thof6.com
+    steps:
+      - name: Skip without the app token
+        if: env.APP_ACCESS_TOKEN == ''
+        run: echo "Add the APP_ACCESS_TOKEN repository secret to turn on the runner sync." >> "$GITHUB_STEP_SUMMARY"
+      - if: env.APP_ACCESS_TOKEN != ''
+        uses: actions/checkout@v7
+      - if: env.APP_ACCESS_TOKEN != ''
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - if: env.APP_ACCESS_TOKEN != ''
+        run: bun install --frozen-lockfile
+      - if: env.APP_ACCESS_TOKEN != ''
+        run: printf '%s' "$APP_ACCESS_TOKEN" | bun scripts/runner-sync.ts

@@ -120,3 +120,10 @@ export const BLOCKED_SOURCES: Readonly<Record<string, string>> = {
   'renthop-live': 'RentHop answers automated requests with a bot challenge.',
   'compass-live': 'Compass answers automated requests with a bot challenge.',
 };
+
+/**
+ * Sites that refuse Cloudflare's servers but answer GitHub's, as the weekly source check found. On a night their
+ * resync fails, scripts/runner-sync.ts reads them from GitHub Actions, where robots.txt allows it, and uploads
+ * the listings. A site that refuses the runner too is left alone.
+ */
+export const RUNNER_SOURCE_IDS = ['zillow-live', 'hotpads-live', 'apartmentlist-live', 'bozzuto-live', 'related-live'] as const;

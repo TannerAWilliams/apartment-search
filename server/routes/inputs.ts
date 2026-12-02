@@ -10,6 +10,7 @@ import { RENT_GROUPINGS } from '../../src/market.ts';
 import { REGIONS } from '../../src/regions.ts';
 import { VITAL_NAMES } from '../../src/web-vitals-report.ts';
 import { DASHBOARD_FILES } from '../../src/dashboard-data.ts';
+import { RUNNER_SOURCE_IDS } from '../sources/source-registry.ts';
 
 /** GET /api/market */
 const REGION_AND_GROUPING = 'Choose a valid region and grouping.';
@@ -91,10 +92,10 @@ export const RefreshCheckSchema = v.strictObject(
   'Public refresh cannot import listing data.',
 );
 
-/** Saved inventory uploaded by a script with the app token, such as the StreetEasy home sync. */
+/** Saved inventory uploaded by a script with the app token: the StreetEasy home sync, or the runner sync for one source. */
 const SourceImportSchema = v.object({
   payload: v.string('Send a valid compressed source import.'),
-  source: v.optional(v.literal('streeteasy-live', 'Unknown refresh source.')),
+  source: v.optional(v.picklist(['streeteasy-live', ...RUNNER_SOURCE_IDS], 'Unknown refresh source.')),
   /** Use the upload only for sources whose own check failed. */
   fallback: v.optional(v.boolean()),
 });

@@ -7,6 +7,8 @@ import { refreshStatus } from '../server/refresh/status.ts';
 import { ZUMPER_TRANSPORT } from '../server/sources/zumper.ts';
 import { encodeSourceImport } from '../src/source-import.ts';
 import { readJson } from './fixtures/json.ts';
+import { testListing } from './fixtures/listing.ts';
+import { DIRECT_RENTAL_SOURCES } from '../server/sources/direct-rentals.ts';
 import { oneOf } from '../src/domain.ts';
 import type { RefreshInfo } from '../src/api-client.ts';
 
@@ -122,4 +124,62 @@ test('an import where every source fails is reported as unavailable', async () =
   const result = await readJson<RefreshInfo>(response);
   if (result.state === 'partial' && result.sources.every(({ status }) => oneOf(['failed', 'feed_required'], status)))
     expect(response.status).toBe(502);
+});
+
+test('the runner sync uploads one source at a time, blocked or not, and nothing else is checked', async () => {
+  const bucket = createMemoryBucket();
+  const links: Record<string, [string, string]> = {
+    'apartmentlist-live': ['apartmentlist', 'https://www.apartmentlist.com/ny/new-york/the-grove'],
+    'zillow-live': ['zillow', 'https://www.zillow.com/homedetails/12-Grove-St/123_zpid/'],
+  };
+  const snapshot = (id: string) => {
+    const [marketplace, url] = links[id] ?? ['streeteasy', 'https://streeteasy.com/'];
+    // Apartment List covers the city; Zillow, the suburbs (testListing is in Jersey City).
+    const place = id === 'apartmentlist-live' ? { city: 'New York', state: 'NY', zip: '10014', region: 'nyc' } : { region: 'nj' };
+    const listing = testListing({ id: marketplace + ':1', ...place, unit: '', seenAt: at });
+    const pages = DIRECT_RENTAL_SOURCES.find((source) => source.id === id)?.minPages ?? 1;
+    return { listings: [{ ...listing, sources: [{ id: marketplace, kind: 'feed', url }] }], pages, checkedAt: at };
+  };
+  let fetched = 0;
+  const upload = (id: string) =>
+    handleApi(
+      new Request('https://app.test/api/refresh', {
+        method: 'POST',
+        body: JSON.stringify({ ...encodeSourceImport({ [id]: snapshot(id) }), source: id }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      { BUCKET: bucket },
+      {
+        privateAuthenticated: true,
+        fetcher: async () => {
+          fetched++;
+          return new Response(null, { status: 500 });
+        },
+      },
+    );
+  const uploaded: string[] = [];
+  for (const id of ['apartmentlist-live', 'zillow-live']) {
+    uploaded.push(id);
+    const response = await upload(id);
+    const result = await readJson<RefreshInfo>(response);
+    expect(response.status, JSON.stringify(result.sources.find((source) => source.id === id))).toBe(200);
+    expect(
+      result.sources
+        .filter(({ checkedAt }) => checkedAt)
+        .map(({ id: checked }) => checked)
+        .sort(),
+    ).toEqual([...uploaded].sort());
+    expect(await statusOf(bucket, id), id).toMatchObject({ status: 'updated' });
+  }
+  expect(fetched, 'an upload fetches nothing').toBe(0);
+  const refused = await handleApi(
+    new Request('https://app.test/api/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ ...encodeSourceImport({}), source: 'trulia-live' }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+    { BUCKET: bucket },
+    { privateAuthenticated: true },
+  );
+  expect(refused.status, 'only the runner’s sources can be uploaded one at a time').toBe(422);
 });

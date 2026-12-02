@@ -65,6 +65,7 @@ Done in code: the home page, About and Pricing are readable without running the 
 
 - [ ] Load the rent-stabilized buildings and subway stations now instead of waiting for the 1 AM run: Profile → Sources & sync → Resync all. Then check Profile → Dashboard → Public data shows about 60,000 buildings and 475 stations.
 - [ ] Send yourself a test alert: Profile → Email alerts → Send a test alert. If no email arrives, see the email item above.
+- [ ] Decide whether to turn on the runner sync (`.github/workflows/runner-sync.yml`), which reads Zillow, HotPads, Apartment List, Bozzuto and Related Rentals from GitHub on nights Walkup's own read of them fails. GitHub's terms don't allow Actions as part of running a live service, so the Mac mini is the safer home for it. To turn it on: GitHub → Settings → Secrets and variables → Actions → New repository secret, name `APP_ACCESS_TOKEN`, value the Worker's app access token.
 - [ ] Choose the admins: `wrangler secret put ADMIN_EMAILS` (comma-separated). Without it, the first address in `ACCESS_ALLOWED_EMAILS` is the only admin.
 
 ## Your own domain

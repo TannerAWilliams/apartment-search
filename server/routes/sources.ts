@@ -114,6 +114,8 @@ export const sourceRoutes = factory
         imports,
         fallback: body.fallback === true,
         onlyStreetEasy: source === 'streeteasy-live',
+        // The runner sync uploads one source at a time; nothing else is checked.
+        sourceId: source === undefined || source === 'streeteasy-live' ? undefined : source,
       });
       afterRefresh(result);
       const unavailable =
